@@ -15,6 +15,7 @@ import {
   TabbyRecoveryToken,
   TabbySplitLayoutProfile,
   makePaneMarker,
+  PANE_ENV,
   formatPaneLabel,
   normalizeWorkspace,
   deepClone,
@@ -327,7 +328,7 @@ export class WorkspaceEditorService {
       args: isWsl && rawCwd ? [...baseArgs, '--cd', rawCwd] : baseArgs,
       // WSL: don't set cwd (Unix paths fail fs.existsSync on Windows)
       cwd: isWsl ? '' : rawCwd,
-      env: baseProfile.options?.env || {},
+      env: this.paneEnv(baseProfile, isWsl, workspaceId, pane.id),
       width: null,
       height: null,
       pauseAfterExit: false,
@@ -366,6 +367,24 @@ export class WorkspaceEditorService {
       disableDynamicTitle: false,
       cwd: isWsl ? '' : rawCwd,
     }
+  }
+
+  /**
+   * The profile's environment plus PANEWORKS_PANE=<workspace id>/<pane id>: lets programs in
+   * the pane recognise it (e.g. an opencode plugin remembering the pane's last session).
+   * WSL only passes Windows variables listed in WSLENV, so it is added there too
+   * (Tabby replaces %WSLENV% with the current value on Windows).
+   */
+  private paneEnv(profile: TabbyProfile, isWsl: boolean, workspaceId: string, paneId: string): Record<string, string> {
+    const env: Record<string, string> = { ...(profile.options?.env || {}) }
+    env[PANE_ENV] = `${workspaceId}/${paneId}`
+    if (isWsl) {
+      const key = Object.keys(env).find((k) => k.toUpperCase() === 'WSLENV')
+      const current = key ? env[key] : '%WSLENV%'
+      if (key) delete env[key]
+      env.WSLENV = current ? `${current}:${PANE_ENV}` : PANE_ENV
+    }
+    return env
   }
 
   private sanitizeForProfileId(name: string): string {

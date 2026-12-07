@@ -4,7 +4,7 @@ import { BaseTerminalTabComponent } from 'tabby-terminal'
 import { merge, of, timer, Subject } from 'rxjs'
 import { catchError, debounceTime, first, timeout } from 'rxjs/operators'
 import { DISPLAY_NAME } from '../build-config'
-import { findPane, formatPaneLabel, parsePaneMarker } from '../models/workspace.model'
+import { findPane, formatPaneLabel, PANE_ENV, parsePaneMarker } from '../models/workspace.model'
 import { WorkspaceEditorService } from './workspaceEditor.service'
 
 export interface PendingCommand {
@@ -121,7 +121,35 @@ export class PaneRuntimeService {
     }
 
     this.attachLabelSync(tab, marker.workspaceId, marker.paneId)
+    this.dropPaneEnvAfterStart(tab)
     this.runPendingCommand(tab, marker.paneId)
+  }
+
+  /**
+   * Once the shell runs, PANEWORKS_PANE is removed from the tab's (in-memory) profile:
+   * Tabby's own split copies that profile, and the split is not this pane, so it must not
+   * write the pane's remembered opencode session. Paneworks' own (re)starts rebuild the env.
+   */
+  private dropPaneEnvAfterStart(tab: TerminalTab): void {
+    const drop = () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const env = (tab as any).profile?.options?.env as Record<string, string> | undefined
+      if (!env || !(PANE_ENV in env)) return
+      delete env[PANE_ENV]
+      if (typeof env.WSLENV === 'string') {
+        const rest = env.WSLENV.split(':').filter((v) => v && v !== PANE_ENV).join(':')
+        if (rest && rest !== '%WSLENV%') env.WSLENV = rest
+        else delete env.WSLENV
+      }
+    }
+    if (tab.session) {
+      drop()
+      return
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const sessionChanged$ = (tab as any).sessionChanged$
+    sessionChanged$?.pipe(first((s: unknown) => !!s), timeout(10000), catchError(() => of(null)))
+      .subscribe(() => drop())
   }
 
   /** A pane Tabby restored: queue its startup command from the workspace. */
@@ -133,8 +161,25 @@ export class PaneRuntimeService {
     this.pendingCommands.set(paneId, { paneId, command })
   }
 
+  /**
+   * Workspace tabs are left out of Tabby's saved session (no restore, no "History restored"):
+   * a restored shell under old scrollback has lost its folder and command. Workspaces open
+   * fresh from their settings instead ("Launch on startup"). Only the save path (includeState)
+   * is blocked; duplicating a tab still gets a token.
+   */
+  private excludeFromRecovery(split: SplitTabComponent): void {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const splitAny = split as any
+    if (splitAny.paneworksNoRecovery) return
+    splitAny.paneworksNoRecovery = true
+    const original = split.getRecoveryToken.bind(split)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    splitAny.getRecoveryToken = async (options?: any) => (options?.includeState ? null : original(options))
+  }
+
   /** The outer tab shows the workspace name and ignores pane titles. */
   private pinSplitTitle(split: SplitTabComponent, workspaceId: string): void {
+    this.excludeFromRecovery(split)
     const name = this.workspaces.getWorkspace(workspaceId)?.name
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ;(split as any).disableDynamicTitle = true
@@ -190,7 +235,6 @@ export class PaneRuntimeService {
     const send = () => {
       console.log(`[${DISPLAY_NAME}] Sending startup command:`, command)
       tab.sendInput(command + '\r')
-      this.clearProfileArgs(tab)
     }
 
     // No session yet: wait for it (with a fallback), then continue as below
@@ -218,15 +262,6 @@ export class PaneRuntimeService {
       ).subscribe(() => send())
     } else {
       setTimeout(send, NO_OUTPUT_MS)
-    }
-  }
-
-  /** Prevents native splits of this pane from re-running the startup command. */
-  private clearProfileArgs(tab: TerminalTab): void {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const profile = (tab as any).profile
-    if (profile?.options?.args) {
-      profile.options.args = []
     }
   }
 }

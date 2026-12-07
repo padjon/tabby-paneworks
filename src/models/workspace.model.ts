@@ -242,6 +242,9 @@ export function createDefaultView(name: string = 'Default'): WorkspaceView {
  */
 export const PANE_MARKER_PREFIX = 'paneworks:'
 
+/** Environment variable with "<workspace id>/<pane id>", set in every local pane's shell. */
+export const PANE_ENV = 'PANEWORKS_PANE'
+
 export function makePaneMarker(workspaceId: string, paneId: string): string {
   return `${PANE_MARKER_PREFIX}${workspaceId}:${paneId}`
 }

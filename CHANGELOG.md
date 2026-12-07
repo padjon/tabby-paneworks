@@ -5,6 +5,9 @@
 - Pane names in the sidebar and pane labels drop the "OC | " prefix opencode puts in its titles.
 - The sidebar is resizable: drag its right edge (150-600 px). The width is remembered and shared by all workspaces.
 - Open in VS Code works for WSL folders when WSL's own `code` isn't on its PATH (e.g. `appendWindowsPath=false`): the Windows VS Code opens the folder remotely.
+- WSL panes keep their folder after a restart and in Tabby's own splits (the `--cd` argument was removed after the startup command ran).
+- Workspace tabs are no longer restored by Tabby (no "History restored" under a fresh shell): workspaces with "Launch on startup" open fresh from their settings, and their tab is pinned.
+- Every local pane gets `PANEWORKS_PANE=<workspace id>/<pane id>` in its environment (also passed into WSL), so programs can recognise the pane, e.g. to reopen the pane's last opencode session. Tabby's own splits of a pane don't get it.
 
 ## 1.1.x
 
