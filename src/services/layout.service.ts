@@ -1397,7 +1397,7 @@ export class LayoutService {
       this.field('Minimum pane size', size),
       this.node('div', 'pw-hint', 'A view fits as many switched-on panes as this size allows.'),
       this.field('Maximum columns', maxCols),
-      this.node('div', 'pw-hint', 'Panes go side by side up to this many columns, then wrap into rows.'),
+      this.node('div', 'pw-hint', 'Panes go side by side up to this many columns, then stack inside the columns (left first).'),
       startupLabel,
     )
     const save = () => this.saveWorkspaceSettings(state, {

@@ -117,10 +117,10 @@ export class WorkspaceEditorService {
     const view = activeView(workspace)
     const visible = workspace.panes.filter((p) => isPaneOn(view, p.id)).map((p) => p.id)
     const min = this.minPaneSize(workspace)
-    const rows = planGrid(visible.length, width, height, min.width, min.height, this.maxColumns(workspace))
-    const count = rows.reduce((a, b) => a + b, 0)
+    const columns = planGrid(visible.length, width, height, min.width, min.height, this.maxColumns(workspace))
+    const count = columns.reduce((a, b) => a + b, 0)
     const shown = visible.slice(0, count)
-    return { tree: shown.length ? gridTree(shown, rows) : null, shown }
+    return { tree: shown.length ? gridTree(shown, columns) : null, shown }
   }
 
   /**

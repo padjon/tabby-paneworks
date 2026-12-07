@@ -97,7 +97,7 @@ export interface Workspace {
   views: WorkspaceView[]
   /** The selected view; none or unknown = the first. */
   activeViewId?: string
-  /** Smallest pane size in px; decides how many panes fit and in how many rows. */
+  /** Smallest pane size in px; decides how many panes fit and how many stack in a column. */
   minPaneWidth?: number
   minPaneHeight?: number
   /** Most panes side by side in "View all"; more wrap into rows. None = DEFAULT_MAX_COLUMNS. */
@@ -133,14 +133,15 @@ export function layoutPaneIds(split: LayoutSplit): string[] {
 }
 
 /**
- * Grid plan: how many panes go in each row.
- * Panes keep their height: they go side by side first, up to `maxColumns` columns (and
- * as many as the minimum width allows), and only then wrap into more rows. Fits as many
- * of `count` panes as the minimum size allows in width x height; rows are filled evenly,
- * fuller rows first.
- * Examples (min 600x260, area 1900x1000, maxColumns 2): 2 panes -> [2]; 3 -> [2, 1];
- * 4 -> [2, 2]; 5 -> [2, 2, 1]. With maxColumns 3: 3 -> [3]; 5 -> [3, 2].
- * In 1200x700 (2 columns, 2 rows fit) 8 panes -> [2, 2]: only the first 4 are shown.
+ * Grid plan: how many panes go in each column (left to right).
+ * Panes keep as much height as possible: they go side by side first, up to `maxColumns`
+ * columns (and as many as the minimum width allows); only then are panes stacked inside
+ * a column. Columns are filled evenly, fuller columns on the left, so the columns on the
+ * right keep the taller panes. Fits as many of `count` panes as the minimum size allows.
+ * Examples (min 600x260, area 1900x1000, maxColumns 2): 2 panes -> [1, 1];
+ * 3 -> [2, 1] (left column split, right pane full height); 4 -> [2, 2]; 5 -> [3, 2].
+ * With maxColumns 3: 3 -> [1, 1, 1]; 5 -> [2, 2, 1].
+ * In 1200x700 (2 columns, 2 panes per column fit) 8 panes -> [2, 2]: only the first 4 are shown.
  */
 export function planGrid(
   count: number, width: number, height: number, minWidth: number, minHeight: number,
@@ -148,27 +149,29 @@ export function planGrid(
 ): number[] {
   if (count <= 0) return []
   const fitCols = Math.max(1, Math.floor(width / Math.max(1, minWidth)))
-  const maxRows = Math.max(1, Math.floor(height / Math.max(1, minHeight)))
+  const maxPerColumn = Math.max(1, Math.floor(height / Math.max(1, minHeight)))
   const cols = Math.max(1, Math.min(fitCols, Math.floor(maxColumns) || 1, count))
-  const shown = Math.min(count, cols * maxRows)
-  const rows = Math.ceil(shown / cols)
-  const base = Math.floor(shown / rows)
-  const extra = shown % rows
-  return Array.from({ length: rows }, (_, i) => base + (i < extra ? 1 : 0))
+  const shown = Math.min(count, cols * maxPerColumn)
+  const base = Math.floor(shown / cols)
+  const extra = shown % cols
+  return Array.from({ length: cols }, (_, i) => base + (i < extra ? 1 : 0))
 }
 
-/** Layout tree for panes arranged by a grid plan (rows stacked, panes side by side). */
-export function gridTree(paneIds: string[], rows: number[]): LayoutSplit {
+/**
+ * Layout tree for panes arranged by a grid plan: columns side by side, the panes of a
+ * column stacked. Panes fill the first column top to bottom, then the next one.
+ */
+export function gridTree(paneIds: string[], columns: number[]): LayoutSplit {
   let offset = 0
-  const rowNodes = rows.map((n): LayoutPaneRef | LayoutSplit => {
+  const columnNodes = columns.map((n): LayoutPaneRef | LayoutSplit => {
     const ids = paneIds.slice(offset, offset + n)
     offset += n
     return ids.length === 1
       ? { paneId: ids[0] }
-      : { orientation: 'horizontal', ratios: ids.map(() => 1 / ids.length), children: ids.map((paneId) => ({ paneId })) }
+      : { orientation: 'vertical', ratios: ids.map(() => 1 / ids.length), children: ids.map((paneId) => ({ paneId })) }
   })
-  if (rowNodes.length === 1 && isLayoutSplit(rowNodes[0])) return rowNodes[0]
-  return { orientation: 'vertical', ratios: rowNodes.map(() => 1 / rowNodes.length), children: rowNodes }
+  if (columnNodes.length === 1 && isLayoutSplit(columnNodes[0])) return columnNodes[0]
+  return { orientation: 'horizontal', ratios: columnNodes.map(() => 1 / columnNodes.length), children: columnNodes }
 }
 
 /** Makes sure a stored workspace has a pane list and at least one view (e.g. one edited by hand in config.yaml, or saved before views existed). */
