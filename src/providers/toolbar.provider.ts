@@ -112,9 +112,23 @@ export class WorkspaceToolbarProvider extends ToolbarButtonProvider {
       await this.layout.whenStarted(tab)
       trace('autostart: panes started', workspace.name)
     }
-    if (opened.length) this.app.selectTab(opened[0])
+    // Back to the workspace focused last (before the restart), else the first one
+    const last = this.workspaceService.getLastFocused()
+    const lastTab = last ? this.layout.findOpenTab(last) : null
+    const focus = lastTab ?? opened[0]
+    if (focus) this.app.selectTab(focus)
+    trace('autostart: focused', { lastFocused: short(last), found: !!lastTab })
     trace('autostart done', { tabs: this.app.tabs.length })
     this.trackStartupOrder()
+    this.trackLastFocused()
+  }
+
+  /** Remembers the workspace of the focused tab (from now on, so autostart's own switching doesn't count). */
+  private trackLastFocused(): void {
+    this.app.activeTabChange$.pipe(debounceTime(1000)).subscribe((tab) => {
+      const id = tab ? this.layout.workspaceIdOf(tab) : null
+      if (id) this.workspaceService.saveLastFocused(id).catch(() => { /* logged by the service */ })
+    })
   }
 
   /**

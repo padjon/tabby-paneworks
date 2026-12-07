@@ -767,6 +767,18 @@ export class WorkspaceEditorService {
     await this.saveConfig()
   }
 
+  /** The workspace whose tab was focused last (reselected after autostart). */
+  getLastFocused(): string | null {
+    const id = this.config.store?.[CONFIG_KEY]?.lastFocused
+    return typeof id === 'string' && id ? id : null
+  }
+
+  async saveLastFocused(workspaceId: string): Promise<void> {
+    if (!this.config.store?.[CONFIG_KEY] || this.getLastFocused() === workspaceId) return
+    this.config.store[CONFIG_KEY].lastFocused = workspaceId
+    await this.saveConfig()
+  }
+
   private async saveConfig(): Promise<void> {
     try {
       await this.config.save()
