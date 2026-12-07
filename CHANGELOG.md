@@ -4,6 +4,7 @@
 
 - Pane names in the sidebar and pane labels drop the "OC | " prefix opencode puts in its titles.
 - The sidebar is resizable: drag its right edge (150-600 px). The width is remembered and shared by all workspaces.
+- Open in VS Code works for WSL folders when WSL's own `code` isn't on its PATH (e.g. `appendWindowsPath=false`): the Windows VS Code opens the folder remotely.
 
 ## 1.1.x
 

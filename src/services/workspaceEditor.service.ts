@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core'
-import { spawn } from 'child_process'
+import { execFile, spawn } from 'child_process'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
@@ -417,14 +417,31 @@ export class WorkspaceEditorService {
       return
     }
     if (folder.wsl) {
-      // wsl.exe is a real executable: arguments go through without a shell
-      // --cd takes an absolute path or a bare ~; ~/x opens x relative to the home folder
+      // WSL's own `code` is often missing from non-interactive shells (appendWindowsPath=false,
+      // PATH set in .bashrc): ask WSL only for the distro and the absolute folder, then let
+      // the Windows `code` open it remotely. --exec runs sh without the default shell parsing it.
       const home = folder.path.startsWith('~/')
-      this.spawnCode('wsl.exe', [...(folder.distro ? ['-d', folder.distro] : []),
-        '--cd', home ? '~' : folder.path, 'code', home ? folder.path.slice(2) : '.'])
+      const target = await this.resolveWslFolder(folder.distro ?? undefined, home ? '~' : folder.path, home ? folder.path.slice(2) : '.')
+      if (!target) {
+        this.notifications.error(`Could not open ${folder.path} in WSL`)
+        return
+      }
+      this.spawnCode('code', ['--remote', `wsl+${target.distro}`, target.path])
     } else {
       this.spawnCode('code', [folder.path])
     }
+  }
+
+  /** Distro name and absolute path of a WSL folder (relative paths start at `cd`). */
+  private resolveWslFolder(distro: string | undefined, cd: string, relative: string): Promise<{ distro: string, path: string } | null> {
+    return new Promise((resolve) => {
+      const args = [...(distro ? ['-d', distro] : []), '--cd', cd, '--exec', 'sh', '-c',
+        'cd -- "$1" && printf "%s\\n%s" "$WSL_DISTRO_NAME" "$PWD"', 'sh', relative]
+      execFile('wsl.exe', args, { windowsHide: true, timeout: 15000 }, (error, stdout) => {
+        const [name, path] = String(stdout ?? '').replace(/\0/g, '').trim().split('\n')
+        resolve(error || !name || !path ? null : { distro: name.trim(), path: path.trim() })
+      })
+    })
   }
 
   /** Copies the project folder path to the clipboard. */
