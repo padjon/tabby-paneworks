@@ -159,13 +159,19 @@ export function planGrid(
 
 /**
  * Layout tree for panes arranged by a grid plan: columns side by side, the panes of a
- * column stacked. Panes fill the first column top to bottom, then the next one.
+ * column stacked. Panes go in reading order: row by row, each row left to right across
+ * the columns that have a pane at that row. [2, 1] -> 1 2 / 3; [2, 2] -> 1 2 / 3 4.
  */
 export function gridTree(paneIds: string[], columns: number[]): LayoutSplit {
-  let offset = 0
-  const columnNodes = columns.map((n): LayoutPaneRef | LayoutSplit => {
-    const ids = paneIds.slice(offset, offset + n)
-    offset += n
+  const cells: string[][] = columns.map(() => [])
+  let next = 0
+  const rows = Math.max(0, ...columns)
+  for (let row = 0; row < rows; row++) {
+    columns.forEach((n, col) => {
+      if (row < n && next < paneIds.length) cells[col].push(paneIds[next++])
+    })
+  }
+  const columnNodes = cells.filter((ids) => ids.length).map((ids): LayoutPaneRef | LayoutSplit => {
     return ids.length === 1
       ? { paneId: ids[0] }
       : { orientation: 'vertical', ratios: ids.map(() => 1 / ids.length), children: ids.map((paneId) => ({ paneId })) }

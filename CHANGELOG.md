@@ -8,6 +8,7 @@
 - WSL panes keep their folder after a restart and in Tabby's own splits (the `--cd` argument was removed after the startup command ran).
 - Workspace tabs are no longer restored by Tabby (no "History restored" under a fresh shell): workspaces with "Launch on startup" open fresh from their settings, and their tab is pinned.
 - Every local pane gets `PANEWORKS_PANE=<workspace id>/<pane id>` in its environment (also passed into WSL), so programs can recognise the pane, e.g. to reopen the pane's last opencode session. Tabby's own splits of a pane don't get it.
+- View all: panes are placed in reading order, row by row and left to right (3 panes: 1 2 on top, 3 below on the left; 4 panes: 1 2 / 3 4), instead of filling the left column first.
 
 ## 1.1.x
 
