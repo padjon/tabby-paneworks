@@ -10,6 +10,9 @@
 - Every local pane gets `PANEWORKS_PANE=<workspace id>/<pane id>` in its environment (also passed into WSL), so programs can recognise the pane, e.g. to reopen the pane's last opencode session. Tabby's own splits of a pane don't get it.
 - View all: panes are placed in reading order, row by row and left to right (3 panes: 1 2 on top, 3 below on the left; 4 panes: 1 2 / 3 4), instead of filling the left column first.
 - A pane name replaces the program's title in the pane label instead of prefixing it (`C1`, not `C1 · Claude Code`); without a name the label still follows the title.
+- Autostart: workspaces open right when Tabby is ready (about 0.3 s instead of about 5 s), one after another, each brought to the front until all its panes run: Tabby starts a shell only once it is on screen, so panes of background tabs never started.
+- A workspace tab opened in the background starts its panes when it is first shown; startup commands wait for their shell however long it takes (before: dropped after 5 s).
+- Startup trace with timestamps in `%APPDATA%\tabby\paneworks\trace.log` (reset on every Tabby start).
 - Autostarted workspace tabs open in the order you last arranged them (remembered whenever tabs move, open or close).
 - Autostarted workspace tabs are now actually pinned (the tab was looked up before Tabby had created it).
 - WSL panes start in their folder with current Tabby versions: Tabby's own `--cd ~` (added when a shell has no Windows working directory) no longer overrides the pane's folder. WSL panes get a local Windows working directory (`%USERPROFILE%`), so WSL no longer warns "Failed to translate" for a network home drive.

@@ -9,6 +9,7 @@ import {
   TabRecoveryService,
   TabsService,
 } from 'tabby-core'
+import { short, trace } from '../trace'
 import { DISPLAY_NAME } from '../build-config'
 import {
   cleanProgramTitle,
@@ -77,6 +78,9 @@ interface WorkspaceTabState {
   leftAt: Map<string, number>
   /** Starting all panes after the tab opened; the grid waits until that is done. */
   starting: boolean
+  /** Resolves once startAllPanes is done (every pane's shell runs, or timed out). */
+  started: Promise<void>
+  markStarted: () => void
   /** The workspace file was edited while the tab was in the background: sync when it is shown. */
   syncPending: boolean
   /** Panes whose command, folder or profile changed in the file: restarted at the next sync. */
@@ -351,6 +355,8 @@ export class LayoutService {
       timer: null,
       unseen: new Set(),
       starting: true,
+      started: Promise.resolve(),
+      markStarted: () => undefined,
       syncPending: false,
       restartPending: new Set(),
       drafts: new Map(),
@@ -358,6 +364,8 @@ export class LayoutService {
       appliedColor: null,
       leftAt: new Map(),
     }
+    state.started = new Promise<void>((resolve) => { state.markStarted = resolve })
+    trace('workspace tab attached', { ws: short(workspaceId), panes: split.getAllTabs().length })
     this.states.set(split, state)
     this.active.add(state)
     this.loadProfiles()
@@ -449,8 +457,11 @@ export class LayoutService {
     try {
       const workspace = this.workspaces.getWorkspace(state.workspaceId)
       if (!workspace) return
-      const area = await this.waitFor(() => this.paneArea(state), 3000)
+      // Tabby starts a shell only once its terminal is on screen: a tab opened in the
+      // background waits until it is shown (it had nothing on screen to start)
+      const area = await this.waitUntilShown(state)
       const missing = workspace.panes.some((p) => !this.livePanes(state).has(p.id))
+      trace('start all panes', { ws: workspace.name, area, live: this.livePanes(state).size, panes: workspace.panes.length, missing })
       const tree = this.workspaces.allPanesLayout(workspace, area?.width, area?.height)
       if (missing && tree) {
         await this.apply(state, workspace, tree)
@@ -459,12 +470,42 @@ export class LayoutService {
         const tabs = [...this.livePanes(state).values()]
         return tabs.length && tabs.every((t) => (t as Any).session) ? true : null
       }, START_TIMEOUT_MS)
+      const live = [...this.livePanes(state).values()]
+      trace('shells started', { ws: workspace.name, live: live.length, withSession: live.filter((t) => (t as Any).session).length })
     } finally {
       state.starting = false
     }
     // Back to the view from before (a fresh tab starts in "View all")
     if (before.kind === 'focus') await this.showFocus(state, before.paneId)
     else await this.showAll(state, true)
+    state.markStarted()
+  }
+
+  /** Size of the pane area once the tab is on screen (waits while it is in the background). */
+  private async waitUntilShown(state: WorkspaceTabState): Promise<{ width: number, height: number } | null> {
+    const now = await this.waitFor(() => this.paneArea(state), 1000)
+    if (now) return now
+    trace('workspace tab in the background, starting its panes when it is shown', { ws: short(state.workspaceId) })
+    const visibility$ = (state.split as Any).visibility$
+    if (!visibility$) return null
+    await new Promise<void>((resolve) => {
+      const sub = visibility$.subscribe((visible: boolean) => {
+        if (!visible) return
+        setTimeout(() => sub.unsubscribe(), 0)
+        resolve()
+      })
+    })
+    return this.waitFor(() => this.paneArea(state), 3000)
+  }
+
+  /** Resolves once the workspace tab's panes have all been started (see startAllPanes). */
+  async whenStarted(split: BaseTabComponent): Promise<void> {
+    const state = this.waitForState(split)
+    await (await state)?.started
+  }
+
+  private async waitForState(split: BaseTabComponent): Promise<WorkspaceTabState | null> {
+    return this.waitFor(() => this.states.get(split as SplitTabComponent) ?? null, 10000)
   }
 
   /** Polls until `check` returns a value (not null/false) or the timeout passes. */

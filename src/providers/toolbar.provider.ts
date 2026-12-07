@@ -1,10 +1,11 @@
 import { Injectable } from '@angular/core'
-import { ToolbarButtonProvider, ToolbarButton, AppService, HotkeysService, SelectorService, SelectorOption } from 'tabby-core'
+import { BaseTabComponent, ToolbarButtonProvider, ToolbarButton, AppService, HotkeysService, SelectorService, SelectorOption } from 'tabby-core'
 import { WorkspaceEditorService } from '../services/workspaceEditor.service'
 import { LayoutService } from '../services/layout.service'
 import { DISPLAY_NAME, IS_DEV } from '../build-config'
 import { OPEN_MENU_HOTKEY } from './hotkey.provider'
 import { debounceTime } from 'rxjs/operators'
+import { short, trace } from '../trace'
 
 const ICON_GRID = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <rect x="3" y="3" width="7" height="7"/>
@@ -41,13 +42,26 @@ export class WorkspaceToolbarProvider extends ToolbarButtonProvider {
       }
     })
     // Wait for Tabby to finish recovering tabs before launching startup workspaces
+    trace('toolbar provider created', { tabs: this.app.tabs.length })
     this.waitForTabbyReady().then(() => {
+      trace('Tabby ready', { tabs: this.app.tabs.length })
       this.workspaceService.cleanupOrphanedProfiles()
       this.launchStartupWorkspaces()
     })
   }
 
+  /**
+   * Resolves once Tabby is ready: its ready$ fires after the tabs it restores are open
+   * (workspace tabs aren't restored, see PaneRuntimeService). Launching right then, instead
+   * of polling the tab count, saves seconds while Tabby is still busy starting.
+   * Tabby versions without ready$: fall back to waiting until the tab count is stable.
+   */
   private waitForTabbyReady(): Promise<void> {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const ready$ = (this.app as any).ready$
+    if (ready$?.subscribe) {
+      return new Promise((resolve) => ready$.subscribe({ complete: () => resolve(), next: () => resolve() }))
+    }
     return new Promise(resolve => {
       let lastTabCount = -1
       const checkStable = () => {
@@ -75,17 +89,31 @@ export class WorkspaceToolbarProvider extends ToolbarButtonProvider {
       .filter(({ w }) => w.launchOnStartup)
       .sort((a, b) => rank(a.w.id) - rank(b.w.id) || a.i - b.i)
       .map(({ w }) => w)
+    trace('autostart order', startup.map((w) => w.name))
+    const opened: BaseTabComponent[] = []
     for (const workspace of startup) {
       if (this.layout.findOpenTab(workspace.id)) {
+        trace('autostart: already open', workspace.name)
         console.log(`[${DISPLAY_NAME}] Workspace "${workspace.name}" already open, skipping`)
         continue
       }
+      trace('autostart: opening', workspace.name)
       const tab = await this.layout.openWorkspace(workspace.id)
+      trace('autostart: opened', { name: workspace.name, tab: !!tab, panes: (tab as any)?.getAllTabs?.().length })
+      if (!tab) continue
       // Autostarted workspaces are pinned (Tabby's own pin, kept left of the other tabs)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const app = this.app as any
-      if (tab && typeof app.pinTab === 'function') app.pinTab(tab)
+      if (typeof app.pinTab === 'function') app.pinTab(tab)
+      opened.push(tab)
+      // Shells only start on screen: show this workspace until all its panes run,
+      // then open the next one
+      this.app.selectTab(tab)
+      await this.layout.whenStarted(tab)
+      trace('autostart: panes started', workspace.name)
     }
+    if (opened.length) this.app.selectTab(opened[0])
+    trace('autostart done', { tabs: this.app.tabs.length })
     this.trackStartupOrder()
   }
 

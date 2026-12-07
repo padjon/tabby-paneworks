@@ -6,6 +6,7 @@ import { catchError, debounceTime, first, timeout } from 'rxjs/operators'
 import { DISPLAY_NAME } from '../build-config'
 import { findPane, formatPaneLabel, PANE_ENV, parsePaneMarker } from '../models/workspace.model'
 import { WorkspaceEditorService } from './workspaceEditor.service'
+import { short, trace } from '../trace'
 
 export interface PendingCommand {
   paneId: string
@@ -114,6 +115,7 @@ export class PaneRuntimeService {
     if (this.attachedPanes.has(tab)) return
     this.attachedPanes.add(tab)
 
+    trace('pane found', { ws: short(marker.workspaceId), pane: short(marker.paneId), session: !!tab.session, queued: this.pendingCommands.has(marker.paneId) })
     const firstSeen = !this.seenPaneIds.has(marker.paneId)
     this.seenPaneIds.add(marker.paneId)
     if (firstSeen && !this.pendingCommands.has(marker.paneId)) {
@@ -233,20 +235,23 @@ export class PaneRuntimeService {
     const command = pending.command
 
     const send = () => {
-      console.log(`[${DISPLAY_NAME}] Sending startup command:`, command)
+      trace('send command', { pane: short(paneId), command, session: !!tab.session })
       tab.sendInput(command + '\r')
     }
 
-    // No session yet: wait for it (with a fallback), then continue as below
+    // No session yet: wait for it, however long. A pane that isn't on screen starts its
+    // shell only once it is shown (a workspace tab opened in the background)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const sessionChanged$ = (tab as any).sessionChanged$
     if (!tab.session && sessionChanged$ && !waitedForSession) {
       this.pendingCommands.set(paneId, pending)
+      trace('waiting for the shell', { pane: short(paneId) })
       sessionChanged$.pipe(
         first((s: unknown) => !!s),
-        timeout(5000),
-        catchError(() => of(null))
-      ).subscribe(() => this.runPendingCommand(tab, paneId, true))
+      ).subscribe((s: unknown) => {
+        trace(s ? 'session started' : 'no session after 5 s', { pane: short(paneId) })
+        this.runPendingCommand(tab, paneId, true)
+      })
       return
     }
 
@@ -261,6 +266,7 @@ export class PaneRuntimeService {
         catchError(() => of(null))
       ).subscribe(() => send())
     } else {
+      trace('no session output stream, sending blind in 3 s', { pane: short(paneId) })
       setTimeout(send, NO_OUTPUT_MS)
     }
   }
