@@ -160,6 +160,19 @@ export class LayoutService {
     return null
   }
 
+  /** The workspace a top-level tab belongs to, or null for other tabs. */
+  workspaceIdOf(tab: BaseTabComponent): string | null {
+    for (const state of this.active) {
+      if (state.split === tab) return state.workspaceId
+    }
+    if (!(tab instanceof SplitTabComponent)) return null
+    for (const pane of tab.getAllTabs()) {
+      const marker = parsePaneMarker((pane as Any).profile?.group)
+      if (marker) return marker.workspaceId
+    }
+    return null
+  }
+
   /** Opens a workspace, or brings its tab to the front when it is already open. */
   /** Opens the workspace (or selects its open tab); resolves to its tab once it exists. */
   async openWorkspace(workspaceId: string): Promise<BaseTabComponent | null> {

@@ -8,6 +8,7 @@ export class WorkspaceEditorConfigProvider extends ConfigProvider {
   defaults = {
     [CONFIG_KEY]: {
       workspaces: [],
+      startupOrder: [],
     },
     hotkeys: {
       // F1 opens the menu; the dev build has no default so it doesn't open a second menu

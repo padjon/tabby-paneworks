@@ -4,6 +4,7 @@ import { WorkspaceEditorService } from '../services/workspaceEditor.service'
 import { LayoutService } from '../services/layout.service'
 import { DISPLAY_NAME, IS_DEV } from '../build-config'
 import { OPEN_MENU_HOTKEY } from './hotkey.provider'
+import { debounceTime } from 'rxjs/operators'
 
 const ICON_GRID = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <rect x="3" y="3" width="7" height="7"/>
@@ -63,7 +64,18 @@ export class WorkspaceToolbarProvider extends ToolbarButtonProvider {
   }
 
   private async launchStartupWorkspaces(): Promise<void> {
-    for (const workspace of this.workspaceService.getWorkspaces().filter((w) => w.launchOnStartup)) {
+    // In the order their tabs had last (see trackStartupOrder); new ones after, in list order
+    const order = this.workspaceService.getStartupOrder()
+    const rank = (id: string) => {
+      const i = order.indexOf(id)
+      return i < 0 ? Number.MAX_SAFE_INTEGER : i
+    }
+    const startup = this.workspaceService.getWorkspaces()
+      .map((w, i) => ({ w, i }))
+      .filter(({ w }) => w.launchOnStartup)
+      .sort((a, b) => rank(a.w.id) - rank(b.w.id) || a.i - b.i)
+      .map(({ w }) => w)
+    for (const workspace of startup) {
       if (this.layout.findOpenTab(workspace.id)) {
         console.log(`[${DISPLAY_NAME}] Workspace "${workspace.name}" already open, skipping`)
         continue
@@ -74,6 +86,30 @@ export class WorkspaceToolbarProvider extends ToolbarButtonProvider {
       const app = this.app as any
       if (tab && typeof app.pinTab === 'function') app.pinTab(tab)
     }
+    this.trackStartupOrder()
+  }
+
+  /**
+   * Remembers the left-to-right order of the open autostart workspace tabs whenever tabs
+   * change (moved, opened, closed), so the next start opens them in that order.
+   * Autostart workspaces that aren't open keep their place relative to each other, at the end.
+   */
+  private trackStartupOrder(): void {
+    this.app.tabsChanged$.pipe(debounceTime(1000)).subscribe(() => {
+      const workspaces = this.workspaceService.getWorkspaces()
+      const autostart = new Set(workspaces.filter((w) => w.launchOnStartup).map((w) => w.id))
+      const open: string[] = []
+      for (const tab of this.app.tabs) {
+        const id = this.layout.workspaceIdOf(tab)
+        if (id && autostart.has(id) && !open.includes(id)) open.push(id)
+      }
+      if (!open.length) return
+      const rest = this.workspaceService.getStartupOrder().filter((id) => autostart.has(id) && !open.includes(id))
+      const order = [...open, ...rest]
+      const current = this.workspaceService.getStartupOrder()
+      if (order.length === current.length && order.every((id, i) => id === current[i])) return
+      this.workspaceService.saveStartupOrder(order).catch(() => { /* logged by the service */ })
+    })
   }
 
   provide(): ToolbarButton[] {

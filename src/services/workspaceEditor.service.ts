@@ -755,6 +755,18 @@ export class WorkspaceEditorService {
     return this.getWorkspaces().find((w) => w.id === workspaceId)
   }
 
+  /** Workspace ids in the tab order the autostarted workspaces had last (left to right). */
+  getStartupOrder(): string[] {
+    const order = this.config.store?.[CONFIG_KEY]?.startupOrder
+    return Array.isArray(order) ? order.filter((id: unknown) => typeof id === 'string') : []
+  }
+
+  async saveStartupOrder(order: string[]): Promise<void> {
+    if (!this.config.store?.[CONFIG_KEY]) return
+    this.config.store[CONFIG_KEY].startupOrder = order
+    await this.saveConfig()
+  }
+
   private async saveConfig(): Promise<void> {
     try {
       await this.config.save()
