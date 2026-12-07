@@ -29,6 +29,23 @@ import {
 
 /** Width of the Paneworks sidebar in a workspace tab (px). */
 export const SIDEBAR_WIDTH = 210
+export const SIDEBAR_MIN_WIDTH = 150
+export const SIDEBAR_MAX_WIDTH = 600
+
+/** Sidebar width chosen by dragging its right edge (shared by all workspaces). */
+export function sidebarWidth(): number {
+  try {
+    const w = Number(localStorage.getItem('paneworks-sidebar-width'))
+    if (w) return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, w))
+  } catch { /* default */ }
+  return SIDEBAR_WIDTH
+}
+
+export function saveSidebarWidth(width: number): void {
+  try {
+    localStorage.setItem('paneworks-sidebar-width', String(Math.round(width)))
+  } catch { /* per-viewer convenience only */ }
+}
 /** Tab bar and window chrome, used to estimate the pane area before the tab exists (px). */
 const CHROME_HEIGHT = 80
 import { CONFIG_KEY, DISPLAY_NAME } from '../build-config'
@@ -132,7 +149,7 @@ export class WorkspaceEditorService {
   allPanesLayout(workspace: Workspace, width?: number, height?: number): LayoutSplit | null {
     const ids = workspace.panes.map((p) => p.id)
     if (!ids.length) return null
-    const w = Math.max(1, width ?? window.innerWidth - SIDEBAR_WIDTH)
+    const w = Math.max(1, width ?? window.innerWidth - sidebarWidth())
     const h = Math.max(1, height ?? window.innerHeight - CHROME_HEIGHT)
     return gridTree(ids, planGrid(ids.length, w, h, 1, 1, this.maxColumns(workspace)))
   }

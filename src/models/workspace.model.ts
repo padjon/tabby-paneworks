@@ -258,9 +258,14 @@ export function parsePaneMarker(group: unknown): { workspaceId: string, paneId: 
  * Text of a pane label: the program's title, prefixed by the pane name when one is set.
  * Examples: ('C1', 'Claude Code') -> 'C1 · Claude Code'; ('', 'Claude Code') -> 'Claude Code'.
  */
+/** Removes prefixes programs put in their title that only add noise (e.g. opencode's "OC | "). */
+export function cleanProgramTitle(title: string | undefined): string {
+  return (title ?? '').replace(/^\s*OC\s*\|\s*/i, '').trim()
+}
+
 export function formatPaneLabel(paneName: string | undefined, programTitle: string | undefined): string {
   const name = (paneName ?? '').trim()
-  const title = (programTitle ?? '').trim()
+  const title = cleanProgramTitle(programTitle)
   if (!name) return title
   if (!title || title === name || title.startsWith(`${name} · `)) return name
   return `${name} · ${title}`

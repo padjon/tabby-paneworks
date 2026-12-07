@@ -11,6 +11,7 @@ import {
 } from 'tabby-core'
 import { DISPLAY_NAME } from '../build-config'
 import {
+  cleanProgramTitle,
   DEFAULT_MIN_PANE_HEIGHT,
   DEFAULT_MAX_COLUMNS,
   DEFAULT_MIN_PANE_WIDTH,
@@ -31,7 +32,7 @@ import {
   setPaneOn,
 } from '../models/workspace.model'
 import { PaneRuntimeService } from './paneRuntime.service'
-import { SIDEBAR_WIDTH, WorkspaceEditorService } from './workspaceEditor.service'
+import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, WorkspaceEditorService, saveSidebarWidth, sidebarWidth } from './workspaceEditor.service'
 
 /** Quick choices for pane label colours. */
 const PANE_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316']
@@ -1028,7 +1029,8 @@ export class LayoutService {
     this.autofocus = opened
 
     el.classList.toggle('collapsed', state.collapsed)
-    el.style.flex = `0 0 ${state.collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_WIDTH}px`
+    el.style.flex = `0 0 ${state.collapsed ? SIDEBAR_COLLAPSED_WIDTH : sidebarWidth()}px`
+    this.enableResize(state, el)
     el.textContent = ''
 
     const toggle = this.button('pw-icon-btn pw-toggle', state.collapsed ? '»' : '«',
@@ -1141,7 +1143,7 @@ export class LayoutService {
     on: boolean,
     viewName: string
   ): HTMLElement {
-    const title = (tab ? (tab.customTitle || tab.title) : '') || pane.name || pane.startupCommand || 'New pane'
+    const title = cleanProgramTitle(tab ? (tab.customTitle || tab.title) : '') || pane.name || pane.startupCommand || 'New pane'
     const sub = [pane.name, pane.startupCommand].filter(Boolean).join(' · ')
     const noRoom = on && !onScreen && state.view.kind === 'all'
     const hasNews = !onScreen && state.unseen.has(pane.id)
@@ -1709,6 +1711,43 @@ export class LayoutService {
       .paneworks-sidebar .pw-menu-item.danger:hover { background: #c0392b; color: #fff; }
     `
     document.head.appendChild(style)
+  }
+
+  /** Drag the sidebar's right edge to change its width (remembered for all workspaces). */
+  private enableResize(state: WorkspaceTabState, el: HTMLElement): void {
+    if ((el as Any).__pwResizable) return
+    ;(el as Any).__pwResizable = true
+    const EDGE = 6
+    const nearEdge = (e: MouseEvent) => !state.collapsed && el.getBoundingClientRect().right - e.clientX <= EDGE
+    el.addEventListener('mousemove', (e) => {
+      if (!(el as Any).__pwDragging) el.style.cursor = nearEdge(e) ? 'col-resize' : ''
+    })
+    el.addEventListener('mouseleave', () => {
+      if (!(el as Any).__pwDragging) el.style.cursor = ''
+    })
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !nearEdge(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+      ;(el as Any).__pwDragging = true
+      const left = el.getBoundingClientRect().left
+      document.body.style.cursor = 'col-resize'
+      const move = (ev: MouseEvent) => {
+        const w = Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, ev.clientX - left))
+        el.style.flex = `0 0 ${w}px`
+        saveSidebarWidth(w)
+      }
+      const up = () => {
+        ;(el as Any).__pwDragging = false
+        document.body.style.cursor = ''
+        el.style.cursor = ''
+        document.removeEventListener('mousemove', move)
+        document.removeEventListener('mouseup', up)
+        this.nudgeResize()
+      }
+      document.addEventListener('mousemove', move)
+      document.addEventListener('mouseup', up)
+    }, true)
   }
 
   private loadCollapsed(workspaceId: string): boolean {

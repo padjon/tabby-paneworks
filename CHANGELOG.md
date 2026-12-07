@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.x
+
+- Pane names in the sidebar and pane labels drop the "OC | " prefix opencode puts in its titles.
+- The sidebar is resizable: drag its right edge (150-600 px). The width is remembered and shared by all workspaces.
+
 ## 1.1.x
 
 - Startup commands now also run in panes Tabby restores after a restart (before, only the panes that weren't on screen got theirs).
