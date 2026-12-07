@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core'
-import { ToolbarButtonProvider, ToolbarButton, AppService, HotkeysService } from 'tabby-core'
+import { ToolbarButtonProvider, ToolbarButton, AppService, HotkeysService, SelectorService, SelectorOption } from 'tabby-core'
 import { WorkspaceEditorService } from '../services/workspaceEditor.service'
 import { LayoutService } from '../services/layout.service'
 import { DISPLAY_NAME, IS_DEV } from '../build-config'
@@ -17,6 +17,7 @@ const ICON_BOLT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" f
 </svg>`
 
 const NEW_WORKSPACE = '__new__'
+const NEW_GROUP = 'Create'
 
 /**
  * The toolbar button (default hotkey F1): the entry point outside a workspace tab. Lists the workspaces
@@ -29,6 +30,7 @@ export class WorkspaceToolbarProvider extends ToolbarButtonProvider {
     private workspaceService: WorkspaceEditorService,
     private app: AppService,
     private layout: LayoutService,
+    private selector: SelectorService,
     hotkeys: HotkeysService
   ) {
     super()
@@ -82,26 +84,60 @@ export class WorkspaceToolbarProvider extends ToolbarButtonProvider {
   }
 
   private async showWorkspaceSelector(): Promise<void> {
-    const options = this.workspaceService.getWorkspaces().map((ws) => ({
+    const options: SelectorOption<string>[] = this.workspaceService.getWorkspaces().map((ws) => ({
       name: ws.name,
       description: `${ws.panes.length} panes${this.layout.findOpenTab(ws.id) ? ' · open' : ''}`,
       icon: ws.icon || 'columns',
       color: ws.color,
       result: ws.id,
     }))
-    options.push({
+    const newOption: SelectorOption<string> = {
       name: 'New workspace',
       description: 'Pick a profile, folder, command and number of panes (default 4)',
       icon: 'plus',
       color: undefined,
       result: NEW_WORKSPACE,
-    })
+      // Own group: Tabby shows a group heading above it, the separator from the list.
+      // Weight: sorted after the workspaces (weight 0) when nothing is typed.
+      group: NEW_GROUP,
+      weight: 1,
+    }
+    options.push(newOption)
 
-    const selected = await this.app.showSelector(DISPLAY_NAME, options)
+    const result = this.app.showSelector(DISPLAY_NAME, options)
+    this.pinOptionLast(newOption)
+    const selected = await result
     if (selected === NEW_WORKSPACE) {
       await this.layout.createWorkspace()
     } else if (selected) {
       await this.layout.openWorkspace(selected)
+    }
+  }
+
+  /**
+   * Keeps `option` as the last entry while filtering. Tabby's selector re-sorts by match
+   * quality and drops non-matching entries; there is no API for a pinned entry, so the open
+   * selector's filter is wrapped. Uses Tabby internals: if they change, the entry is still
+   * last when nothing is typed (weight), it just isn't pinned while filtering.
+   */
+  private pinOptionLast(option: SelectorOption<string>): void {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const modal = this.selector as any
+      const instance = modal.current?.componentInstance
+      if (!instance || typeof instance.onFilterChange !== 'function') return
+      const original = instance.onFilterChange.bind(instance)
+      instance.onFilterChange = () => {
+        original()
+        const list = instance.filteredOptions as unknown[]
+        const index = list.indexOf(option)
+        if (index >= 0) list.splice(index, 1)
+        list.push(option)
+        instance.selectedIndex = Math.max(0, Math.min(list.length - 1, instance.selectedIndex))
+      }
+      instance.onFilterChange()
+    } catch (error) {
+      console.warn(`[${DISPLAY_NAME}] Could not pin "New workspace" in the selector:`, error)
     }
   }
 }

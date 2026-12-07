@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.x
+
+- Startup commands now also run in panes Tabby restores after a restart (before, only the panes that weren't on screen got theirs).
+- Startup commands are typed once the shell's startup output has gone quiet, instead of 100 ms after its first output, so they no longer get lost or mangled while the shell is still starting.
+- Workspace list (toolbar button / F1): "New workspace" is always the last entry, under its own heading, also while filtering.
+
 ## 1.1.0
 
 - Views: a workspace can have several views, each with its own set of switched-on panes. Select a view in the sidebar; the pane switches apply to the selected view. Views can be added, renamed, duplicated and deleted. Existing workspaces get one view, "Default", with their current switches.

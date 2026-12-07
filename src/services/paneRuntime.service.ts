@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core'
 import { AppService, BaseTabComponent, SplitTabComponent } from 'tabby-core'
 import { BaseTerminalTabComponent } from 'tabby-terminal'
-import { first, timeout, of, Subject } from 'rxjs'
-import { catchError } from 'rxjs/operators'
+import { merge, of, timer, Subject } from 'rxjs'
+import { catchError, debounceTime, first, timeout } from 'rxjs/operators'
 import { DISPLAY_NAME } from '../build-config'
 import { findPane, formatPaneLabel, parsePaneMarker } from '../models/workspace.model'
 import { WorkspaceEditorService } from './workspaceEditor.service'
@@ -23,8 +23,20 @@ type TerminalTab = BaseTerminalTabComponent<any>
 const RESCAN_DELAYS_MS = [0, 300, 1000, 3000, 8000]
 
 /**
+ * The startup command is typed once the shell has gone quiet: no output for QUIET_MS
+ * (its startup scripts, banner and prompt are done). If the shell printed nothing within
+ * NO_OUTPUT_MS (or already printed its prompt before we watched), it counts as quiet then.
+ * After MAX_WAIT_MS the command is sent anyway (a shell that never stops printing).
+ */
+const QUIET_MS = 500
+const NO_OUTPUT_MS = 3000
+const MAX_WAIT_MS = 15000
+
+/**
  * Runtime behaviour of workspace panes, found by the hidden marker in their profile group:
- * - sends the pane's startup command once, after the shell's first output;
+ * - sends the pane's startup command once, after the shell's startup output has gone quiet;
+ *   also for panes Tabby restores after a restart (Paneworks didn't create them, so no
+ *   command was queued for them);
  * - keeps the outer tab titled with the workspace name;
  * - keeps the pane label (Tabby shows a pane's custom title inside the split)
  *   in sync with the title the program sets, prefixed by the pane name.
@@ -40,6 +52,13 @@ export class PaneRuntimeService {
   private pendingCommands = new Map<string, PendingCommand>()
   private watchedSplits = new WeakSet<SplitTabComponent>()
   private attachedPanes = new WeakSet<BaseTabComponent>()
+  /**
+   * Pane ids that had a terminal in this app session. A pane seen for the first time
+   * without a queued command was restored by Tabby (after a restart) and gets its startup
+   * command from the workspace. A later terminal with a known id (Tabby's own split of a
+   * pane) doesn't; panes Paneworks creates queue their command explicitly.
+   */
+  private seenPaneIds = new Set<string>()
 
   constructor(
     private app: AppService,
@@ -95,8 +114,23 @@ export class PaneRuntimeService {
     if (this.attachedPanes.has(tab)) return
     this.attachedPanes.add(tab)
 
+    const firstSeen = !this.seenPaneIds.has(marker.paneId)
+    this.seenPaneIds.add(marker.paneId)
+    if (firstSeen && !this.pendingCommands.has(marker.paneId)) {
+      this.queueRestoredCommand(marker.workspaceId, marker.paneId)
+    }
+
     this.attachLabelSync(tab, marker.workspaceId, marker.paneId)
     this.runPendingCommand(tab, marker.paneId)
+  }
+
+  /** A pane Tabby restored: queue its startup command from the workspace. */
+  private queueRestoredCommand(workspaceId: string, paneId: string): void {
+    const workspace = this.workspaces.getWorkspace(workspaceId)
+    const command = workspace ? findPane(workspace, paneId)?.startupCommand : undefined
+    if (!command) return
+    console.log(`[${DISPLAY_NAME}] Restored pane, queuing its startup command:`, command)
+    this.pendingCommands.set(paneId, { paneId, command })
   }
 
   /** The outer tab shows the workspace name and ignores pane titles. */
@@ -172,15 +206,18 @@ export class PaneRuntimeService {
       return
     }
 
-    // Wait for the shell's first output (its prompt), then send
+    // Wait until the shell has gone quiet (startup scripts and prompt done), then send.
+    // timer(NO_OUTPUT_MS) starts the quiet window for a shell that prints nothing
+    // (or printed its prompt before we subscribed).
     if (tab.session?.output$) {
-      tab.session.output$.pipe(
+      merge(tab.session.output$, timer(NO_OUTPUT_MS)).pipe(
+        debounceTime(QUIET_MS),
         first(),
-        timeout(2000),
+        timeout(MAX_WAIT_MS),
         catchError(() => of(null))
-      ).subscribe(() => setTimeout(send, 100))
+      ).subscribe(() => send())
     } else {
-      setTimeout(send, 500)
+      setTimeout(send, NO_OUTPUT_MS)
     }
   }
 
