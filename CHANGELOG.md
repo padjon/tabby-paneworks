@@ -9,6 +9,7 @@
 - Workspace tabs are no longer restored by Tabby (no "History restored" under a fresh shell): workspaces with "Launch on startup" open fresh from their settings, and their tab is pinned.
 - Every local pane gets `PANEWORKS_PANE=<workspace id>/<pane id>` in its environment (also passed into WSL), so programs can recognise the pane, e.g. to reopen the pane's last opencode session. Tabby's own splits of a pane don't get it.
 - View all: panes are placed in reading order, row by row and left to right (3 panes: 1 2 on top, 3 below on the left; 4 panes: 1 2 / 3 4), instead of filling the left column first.
+- A pane name replaces the program's title in the pane label instead of prefixing it (`C1`, not `C1 · Claude Code`); without a name the label still follows the title.
 - Autostarted workspace tabs are now actually pinned (the tab was looked up before Tabby had created it).
 - WSL panes start in their folder with current Tabby versions: Tabby's own `--cd ~` (added when a shell has no Windows working directory) no longer overrides the pane's folder. WSL panes get a local Windows working directory (`%USERPROFILE%`), so WSL no longer warns "Failed to translate" for a network home drive.
 

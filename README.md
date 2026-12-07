@@ -13,7 +13,7 @@ Made for running several long-lived sessions side by side (coding agents, dev se
 - **Focus view.** Click a pane in the sidebar to see it alone, full size. Click it again to go back.
 - **Every pane runs.** All panes start with the workspace, switched off or not. Hiding a pane never stops it; it comes back exactly as it was.
 - **On/off switches per view and drag-and-drop order**, saved in the workspace. All views share the same pane order.
-- **Live titles.** Each pane's label shows the title its program sets (for example a coding agent's session title), optionally prefixed with a pane name. The tab itself always shows the workspace name.
+- **Live titles.** Each pane's label shows the title its program sets (for example a coding agent's session title), or a fixed pane name if you set one. The tab itself always shows the workspace name.
 - **Label colours** per pane, so you recognise panes at a glance.
 - **Open in VS Code** from the sidebar header: opens the workspace's project folder (set in the workspace menu; by default the first pane folder). WSL folders open in VS Code's WSL mode.
 - **Copy the project folder path** from the sidebar header.
@@ -85,7 +85,7 @@ Examples for 600 × 260 px in a 1900 × 1000 px area: 3 panes → 2 + 1, 4 → 2
 
 ## Pane titles
 
-A pane's label shows the title its program sets through the terminal. With a pane name it reads `name · title`, without one just the title. Renaming a pane through Tabby's own "Rename pane" keeps your name and stops the live title for that pane.
+A pane's label shows the title its program sets through the terminal. A pane name replaces it: with a name the label is just the name, without one it follows the title. Renaming a pane through Tabby's own "Rename pane" keeps your name and stops the live title for that pane.
 
 If a pane runs **tmux**, tmux keeps titles to itself by default. Add this to `~/.tmux.conf` to pass them on:
 

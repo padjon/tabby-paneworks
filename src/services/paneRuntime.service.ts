@@ -39,7 +39,7 @@ const MAX_WAIT_MS = 15000
  *   command was queued for them);
  * - keeps the outer tab titled with the workspace name;
  * - keeps the pane label (Tabby shows a pane's custom title inside the split)
- *   in sync with the title the program sets, prefixed by the pane name.
+ *   in sync with the title the program sets, unless the pane has a name (then the name).
  *   A manual "Rename pane" stops the sync for that pane.
  *
  * Module-level singleton for the app lifetime; subscriptions intentionally run forever.
