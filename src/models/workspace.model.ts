@@ -2,6 +2,8 @@
 export interface TabbyProfileOptions {
   command?: string
   args?: string[]
+  /** Args Tabby appends when the shell starts without a usable cwd (WSL: `--cd ~`). */
+  homeDirArgs?: string[]
   cwd?: string
   env?: Record<string, string>
   restoreFromPTYID?: boolean

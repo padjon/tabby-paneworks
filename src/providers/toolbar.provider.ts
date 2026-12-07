@@ -68,9 +68,8 @@ export class WorkspaceToolbarProvider extends ToolbarButtonProvider {
         console.log(`[${DISPLAY_NAME}] Workspace "${workspace.name}" already open, skipping`)
         continue
       }
-      await this.layout.openWorkspace(workspace.id)
+      const tab = await this.layout.openWorkspace(workspace.id)
       // Autostarted workspaces are pinned (Tabby's own pin, kept left of the other tabs)
-      const tab = this.layout.findOpenTab(workspace.id)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const app = this.app as any
       if (tab && typeof app.pinTab === 'function') app.pinTab(tab)

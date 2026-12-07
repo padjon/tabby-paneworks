@@ -161,19 +161,21 @@ export class LayoutService {
   }
 
   /** Opens a workspace, or brings its tab to the front when it is already open. */
-  async openWorkspace(workspaceId: string): Promise<void> {
+  /** Opens the workspace (or selects its open tab); resolves to its tab once it exists. */
+  async openWorkspace(workspaceId: string): Promise<BaseTabComponent | null> {
     const open = this.findOpenTab(workspaceId)
     if (open) {
       this.app.selectTab(open)
-      return
+      return open
     }
     const workspace = this.workspaces.getWorkspace(workspaceId)
-    if (!workspace) return
+    if (!workspace) return null
     const commands = this.workspaces.collectStartupCommands(workspace)
     if (commands.length) this.runtime.registerCommands(commands)
     // Opens with all panes on screen; the sidebar then switches to "View all"
     const profile = await this.workspaces.generateTabbyProfile(workspace)
-    if (profile) this.profilesService.openNewTabForProfile(profile as Any)
+    if (!profile) return null
+    return (await this.profilesService.openNewTabForProfile(profile as Any)) ?? null
   }
 
   /**

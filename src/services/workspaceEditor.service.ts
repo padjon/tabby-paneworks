@@ -321,13 +321,18 @@ export class WorkspaceEditorService {
     const isWsl = this.isWslProfile(baseProfile)
     const baseArgs = baseProfile.options?.args || []
 
+    // WSL: the Linux folder goes in as `--cd` (a Unix path fails Tabby's Windows folder check).
+    // Tabby appends the profile's homeDirArgs (`--cd ~`) whenever the Windows cwd is empty or
+    // invalid; a later --cd wins, so that must be off, or every pane lands in ~.
+    // The Windows cwd itself must be a folder WSL can translate: without one, Tabby uses
+    // %HOME%, which can be a network drive (U:\) -> "wsl: Failed to translate 'U:\'".
+    const wslWindowsCwd = isWsl ? this.wslWindowsCwd() : ''
     const options = {
       restoreFromPTYID: false,
       command: baseProfile.options?.command || '',
-      // WSL: inject --cd to set Linux CWD directly (bypasses fs.existsSync validation)
-      args: isWsl && rawCwd ? [...baseArgs, '--cd', rawCwd] : baseArgs,
-      // WSL: don't set cwd (Unix paths fail fs.existsSync on Windows)
-      cwd: isWsl ? '' : rawCwd,
+      args: isWsl ? [...baseArgs, '--cd', rawCwd || '~'] : baseArgs,
+      homeDirArgs: isWsl ? [] : (baseProfile.options?.homeDirArgs ?? []),
+      cwd: isWsl ? wslWindowsCwd : rawCwd,
       env: this.paneEnv(baseProfile, isWsl, workspaceId, pane.id),
       width: null,
       height: null,
@@ -365,8 +370,14 @@ export class WorkspaceEditorService {
       tabCustomTitle: initialLabel,
       paneworksWorkspaceId: workspaceId,
       disableDynamicTitle: false,
-      cwd: isWsl ? '' : rawCwd,
+      cwd: isWsl ? wslWindowsCwd : rawCwd,
     }
+  }
+
+  /** A local Windows folder for a WSL pane's process (WSL can't translate network drives). */
+  private wslWindowsCwd(): string {
+    const candidates = [process.env.USERPROFILE, process.env.SystemRoot && `${process.env.SystemRoot}\\System32`]
+    return candidates.find((p): p is string => !!p && /^[A-Za-z]:\\/.test(p)) ?? ''
   }
 
   /**
