@@ -136,12 +136,15 @@ export function layoutPaneIds(split: LayoutSplit): string[] {
  * Examples (min 600x260, area 1900x1000, capacity 3x3): 3 panes -> [2, 1];
  * 4 -> [2, 2]; 5 -> [2, 2, 1]; 8 -> [3, 3, 2]. In 1200x700 (capacity 2x2)
  * 8 panes -> [2, 2]: only the first 4 are shown.
+ * Two panes always go side by side ([2]) when two columns fit, even where two rows
+ * would give larger panes.
  */
 export function planGrid(count: number, width: number, height: number, minWidth: number, minHeight: number): number[] {
   if (count <= 0) return []
   const maxCols = Math.max(1, Math.floor(width / Math.max(1, minWidth)))
   const maxRows = Math.max(1, Math.floor(height / Math.max(1, minHeight)))
   const shown = Math.min(count, maxCols * maxRows)
+  if (shown === 2 && maxCols >= 2) return [2]
   let best: { rows: number, score: number } | null = null
   for (let rows = 1; rows <= Math.min(shown, maxRows); rows++) {
     const perRow = Math.ceil(shown / rows)

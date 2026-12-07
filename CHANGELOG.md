@@ -4,6 +4,7 @@
 
 - Startup commands now also run in panes Tabby restores after a restart (before, only the panes that weren't on screen got theirs).
 - Startup commands are typed once the shell's startup output has gone quiet, instead of 100 ms after its first output, so they no longer get lost or mangled while the shell is still starting.
+- View all: two panes are shown side by side (2 columns) whenever two columns fit, instead of stacked.
 - Workspace list (toolbar button / F1): "New workspace" is always the last entry, under its own heading, also while filtering.
 
 ## 1.1.0
