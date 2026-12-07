@@ -22,6 +22,7 @@ import {
   gridTree,
   DEFAULT_MIN_PANE_WIDTH,
   DEFAULT_MIN_PANE_HEIGHT,
+  DEFAULT_MAX_COLUMNS,
   activeView,
   isPaneOn,
 } from '../models/workspace.model'
@@ -103,6 +104,11 @@ export class WorkspaceEditorService {
     }
   }
 
+  /** Most panes side by side in "View all", with default. */
+  maxColumns(workspace: Workspace): number {
+    return workspace.maxColumns || DEFAULT_MAX_COLUMNS
+  }
+
   /**
    * Grid of the selected view for a pane area: the panes switched on in that view, in
    * order, as many as fit. Returns the tree and the ids of the panes that fit.
@@ -111,7 +117,7 @@ export class WorkspaceEditorService {
     const view = activeView(workspace)
     const visible = workspace.panes.filter((p) => isPaneOn(view, p.id)).map((p) => p.id)
     const min = this.minPaneSize(workspace)
-    const rows = planGrid(visible.length, width, height, min.width, min.height)
+    const rows = planGrid(visible.length, width, height, min.width, min.height, this.maxColumns(workspace))
     const count = rows.reduce((a, b) => a + b, 0)
     const shown = visible.slice(0, count)
     return { tree: shown.length ? gridTree(shown, rows) : null, shown }
@@ -128,7 +134,7 @@ export class WorkspaceEditorService {
     if (!ids.length) return null
     const w = Math.max(1, width ?? window.innerWidth - SIDEBAR_WIDTH)
     const h = Math.max(1, height ?? window.innerHeight - CHROME_HEIGHT)
-    return gridTree(ids, planGrid(ids.length, w, h, 1, 1))
+    return gridTree(ids, planGrid(ids.length, w, h, 1, 1, this.maxColumns(workspace)))
   }
 
   private initialLayout(workspace: Workspace): LayoutSplit | null {
@@ -564,7 +570,7 @@ export class WorkspaceEditorService {
       if (data[key] === null) delete data[key]
       if (data[key] !== undefined && typeof data[key] !== 'string') throw new Error(`"${key}" must be a string`)
     }
-    for (const key of ['minPaneWidth', 'minPaneHeight'] as const) {
+    for (const key of ['minPaneWidth', 'minPaneHeight', 'maxColumns'] as const) {
       if (data[key] === null) delete data[key]
       if (data[key] !== undefined && (typeof data[key] !== 'number' || !(data[key]! > 0))) {
         throw new Error(`"${key}" must be a number above 0`)

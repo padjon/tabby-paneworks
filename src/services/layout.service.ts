@@ -12,6 +12,7 @@ import {
 import { DISPLAY_NAME } from '../build-config'
 import {
   DEFAULT_MIN_PANE_HEIGHT,
+  DEFAULT_MAX_COLUMNS,
   DEFAULT_MIN_PANE_WIDTH,
   LayoutSplit,
   TabbyProfile,
@@ -876,12 +877,12 @@ export class LayoutService {
 
   private async saveWorkspaceSettings(
     state: WorkspaceTabState,
-    fields: { name: string, minPaneWidth: number | null, minPaneHeight: number | null, launchOnStartup: boolean, color: string, folder: string }
+    fields: { name: string, minPaneWidth: number | null, minPaneHeight: number | null, maxColumns: number | null, launchOnStartup: boolean, color: string, folder: string }
   ): Promise<void> {
     const workspace = this.workspaces.getWorkspace(state.workspaceId)
     if (!workspace) return
     workspace.name = fields.name.trim() || workspace.name
-    for (const key of ['minPaneWidth', 'minPaneHeight'] as const) {
+    for (const key of ['minPaneWidth', 'minPaneHeight', 'maxColumns'] as const) {
       const value = fields[key]
       if (value && value > 0) workspace[key] = Math.round(value)
       else delete workspace[key]
@@ -1371,6 +1372,9 @@ export class LayoutService {
     const name = this.draft(state, 'name', this.input('text', workspace.name, 'Workspace name'))
     const minW = this.draft(state, 'minW', this.input('number', workspace.minPaneWidth ? String(workspace.minPaneWidth) : '', String(DEFAULT_MIN_PANE_WIDTH)))
     const minH = this.draft(state, 'minH', this.input('number', workspace.minPaneHeight ? String(workspace.minPaneHeight) : '', String(DEFAULT_MIN_PANE_HEIGHT)))
+    const maxCols = this.draft(state, 'maxCols', this.input('number', workspace.maxColumns ? String(workspace.maxColumns) : '', String(DEFAULT_MAX_COLUMNS)))
+    maxCols.classList.add('pw-size')
+    maxCols.min = '1'
     minW.classList.add('pw-size')
     minH.classList.add('pw-size')
     const size = this.node('div', 'pw-size-row')
@@ -1392,17 +1396,20 @@ export class LayoutService {
       this.node('div', 'pw-hint', 'Opened by the VS Code button. Empty: the first pane folder.'),
       this.field('Minimum pane size', size),
       this.node('div', 'pw-hint', 'A view fits as many switched-on panes as this size allows.'),
+      this.field('Maximum columns', maxCols),
+      this.node('div', 'pw-hint', 'Panes go side by side up to this many columns, then wrap into rows.'),
       startupLabel,
     )
     const save = () => this.saveWorkspaceSettings(state, {
       name: name.value,
       minPaneWidth: Number(minW.value) || null,
       minPaneHeight: Number(minH.value) || null,
+      maxColumns: Number(maxCols.value) || null,
       launchOnStartup: startup.checked,
       color: tabColor.value(),
       folder: folder.value,
     })
-    for (const field of [name, folder, minW, minH]) {
+    for (const field of [name, folder, minW, minH, maxCols]) {
       field.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') save()
         if (e.key === 'Escape') { state.menuOpen = false; this.render(state, true) }

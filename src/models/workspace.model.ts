@@ -100,11 +100,15 @@ export interface Workspace {
   /** Smallest pane size in px; decides how many panes fit and in how many rows. */
   minPaneWidth?: number
   minPaneHeight?: number
+  /** Most panes side by side in "View all"; more wrap into rows. None = DEFAULT_MAX_COLUMNS. */
+  maxColumns?: number
   launchOnStartup?: boolean
   /** Project folder for "Open in VS Code"; none = the first pane folder. */
   folder?: string
 }
 
+/** Most panes side by side in "View all" before wrapping into another row. */
+export const DEFAULT_MAX_COLUMNS = 2
 export const DEFAULT_MIN_PANE_WIDTH = 600
 export const DEFAULT_MIN_PANE_HEIGHT = 260
 
@@ -130,29 +134,24 @@ export function layoutPaneIds(split: LayoutSplit): string[] {
 
 /**
  * Grid plan: how many panes go in each row.
- * Fits as many of `count` panes as the minimum size allows in width x height,
- * and among the arrangements that fit picks the one with the largest panes
- * (relative to the minimum size); rows are filled evenly, fuller rows first.
- * Examples (min 600x260, area 1900x1000, capacity 3x3): 3 panes -> [2, 1];
- * 4 -> [2, 2]; 5 -> [2, 2, 1]; 8 -> [3, 3, 2]. In 1200x700 (capacity 2x2)
- * 8 panes -> [2, 2]: only the first 4 are shown.
- * Two panes always go side by side ([2]) when two columns fit, even where two rows
- * would give larger panes.
+ * Panes keep their height: they go side by side first, up to `maxColumns` columns (and
+ * as many as the minimum width allows), and only then wrap into more rows. Fits as many
+ * of `count` panes as the minimum size allows in width x height; rows are filled evenly,
+ * fuller rows first.
+ * Examples (min 600x260, area 1900x1000, maxColumns 2): 2 panes -> [2]; 3 -> [2, 1];
+ * 4 -> [2, 2]; 5 -> [2, 2, 1]. With maxColumns 3: 3 -> [3]; 5 -> [3, 2].
+ * In 1200x700 (2 columns, 2 rows fit) 8 panes -> [2, 2]: only the first 4 are shown.
  */
-export function planGrid(count: number, width: number, height: number, minWidth: number, minHeight: number): number[] {
+export function planGrid(
+  count: number, width: number, height: number, minWidth: number, minHeight: number,
+  maxColumns: number = DEFAULT_MAX_COLUMNS
+): number[] {
   if (count <= 0) return []
-  const maxCols = Math.max(1, Math.floor(width / Math.max(1, minWidth)))
+  const fitCols = Math.max(1, Math.floor(width / Math.max(1, minWidth)))
   const maxRows = Math.max(1, Math.floor(height / Math.max(1, minHeight)))
-  const shown = Math.min(count, maxCols * maxRows)
-  if (shown === 2 && maxCols >= 2) return [2]
-  let best: { rows: number, score: number } | null = null
-  for (let rows = 1; rows <= Math.min(shown, maxRows); rows++) {
-    const perRow = Math.ceil(shown / rows)
-    if (perRow > maxCols) continue
-    const score = Math.min(width / perRow / minWidth, height / rows / minHeight)
-    if (!best || score > best.score + 1e-9) best = { rows, score }
-  }
-  const rows = best?.rows ?? 1
+  const cols = Math.max(1, Math.min(fitCols, Math.floor(maxColumns) || 1, count))
+  const shown = Math.min(count, cols * maxRows)
+  const rows = Math.ceil(shown / cols)
   const base = Math.floor(shown / rows)
   const extra = shown % rows
   return Array.from({ length: rows }, (_, i) => base + (i < extra ? 1 : 0))
